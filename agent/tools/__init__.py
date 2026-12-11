@@ -11,11 +11,17 @@ from typing import List
 
 from agent.runtime.registry import ToolRegistry
 
+from .repair_coherence import make_repair_coherence
+
+# 创建默认的repair_coherence工具实例
+REPAIR_COHERENCE = make_repair_coherence(None)  # 使用None作为client参数
+
 from .check_coherence import CHECK_COHERENCE, make_check_coherence
 from .check_consistency import CHECK_CONSISTENCY
 from .fallback_keep import FALLBACK_KEEP
+from .repair_coherence import REPAIR_COHERENCE, make_repair_coherence
 
-DEFAULT_TOOLS = [CHECK_CONSISTENCY, CHECK_COHERENCE, FALLBACK_KEEP]
+DEFAULT_TOOLS = [CHECK_CONSISTENCY, CHECK_COHERENCE, FALLBACK_KEEP, REPAIR_COHERENCE]
 
 
 def register_all(judge=None) -> List[str]:
@@ -26,6 +32,7 @@ def register_all(judge=None) -> List[str]:
     """
     tools = list(DEFAULT_TOOLS)
     if judge is not None:
+        # 用带语义判官的 check_coherence 替换默认版本
         tools[1] = make_check_coherence(judge=judge)
 
     registered = []
@@ -38,4 +45,4 @@ def register_all(judge=None) -> List[str]:
     return registered
 
 
-__all__ = ["DEFAULT_TOOLS", "register_all", "CHECK_COHERENCE", "CHECK_CONSISTENCY"]
+__all__ = ["DEFAULT_TOOLS", "register_all", "CHECK_COHERENCE", "CHECK_CONSISTENCY", "REPAIR_COHERENCE"]
