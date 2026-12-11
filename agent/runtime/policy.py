@@ -145,7 +145,7 @@ class RulePolicy:
             if isinstance(turn, bool) or not isinstance(turn, int):
                 continue
             if 0 <= turn < len(msgs) and isinstance(msgs[turn], dict) \
-                    and msgs[turn].get("role") == "assistant":
+                    and msgs[turn].get("role") in ("user", "assistant"):
                 return turn
         return None
 
@@ -262,7 +262,7 @@ class LLMPolicy:
                 return Decision(
                     ACTION_CALL_TOOL, "fallback_keep",
                     {"original": state.original},
-                    "违规无法定位到 assistant 轮次，回退原文",
+                    "违规无法定位到可重写轮次，回退原文",
                 )
             return Decision(
                 ACTION_CALL_TOOL, name,
@@ -395,12 +395,17 @@ class LLMPolicy:
         if tool == "rewrite_segment":
             turn = RulePolicy._target_turn(state)
             if turn is None:
-                raise LLMPolicyError("rewrite_segment 无法定位到 assistant 轮次")
-            return {
+                raise LLMPolicyError("rewrite_segment 无法定位到可重写轮次")
+            msgs = list((state.dialogue or {}).get("messages") or [])
+            role = msgs[turn].get("role")
+            args = {
                 "dialogue": state.dialogue,
                 "turn": turn,
                 "issues": list(state.issues),
             }
+            if role == "user":
+                args["role"] = "user"
+            return args
         raise LLMPolicyError(f"没有为工具 {tool} 定义入参构造规则")
 
     @staticmethod

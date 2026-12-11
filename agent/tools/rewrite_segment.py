@@ -1,10 +1,8 @@
 """rewrite_segment 工具
 
-让模型只重写一条 assistant 回复，而不是复述整段对话：
-策略层负责「定位 + 下指令」，模型只做局部改写。
-
-该工具是默认工具集中唯一需要外部客户端的工具，因此不进入 DEFAULT_TOOLS，
-由评测臂按需注册（离线测试注入 FakeLLMClient 即可）。
+让模型只重写指定的一轮 user 或 assistant 内容，而不是复述整段对话。
+重写任何一轮时，prompt 都包含该轮之前的全部 user/assistant 历史；
+策略层负责定位，模型只负责局部改写。
 """
 
 import copy
@@ -24,7 +22,12 @@ SCHEMA = {
         },
         "turn": {
             "type": "integer",
-            "description": "要重写的 assistant 消息下标",
+            "description": "要重写的消息下标；目标可以是 user 或 assistant",
+        },
+        "role": {
+            "type": "string",
+            "enum": ["user", "assistant"],
+            "description": "可选；不提供时根据目标轮次角色自动判断",
         },
         "issues": {
             "type": "array",
@@ -36,11 +39,12 @@ SCHEMA = {
 }
 
 SYSTEM_PROMPT = (
-    "你是对话数据修复器，只改写指定的那一轮 assistant 回复。\n"
+    "你是对话数据修复器，只改写指定的一轮 user 或 assistant 内容。\n"
     "要求：\n"
-    "1. 保持原意与已确认的事实，不新增承诺，不改变订单号、金额、时间等实体。\n"
-    "2. 只修复给定的问题，保持客服口吻，长度与原句接近。\n"
-    "3. 只输出 json，格式为 {\"content\": \"改写后的回复\"}，不要输出其它字段或解释。"
+    "1. 优先保持原意、已确认事实、实体和角色，只修复给定的问题。\n"
+    "2. 修改 user 时，必须参考该轮之前的全部 user/assistant 历史，保持用户诉求连续；不得引用该轮之后的任何回复。\n"
+    "3. 修改 assistant 时，可以参考该轮之前的全部历史，不新增承诺、不改变实体。\n"
+    "4. 不改变其它轮次，只输出 json，格式为 {\"content\": \"改写后的内容\"}，不要输出其它字段或解释。"
 )
 
 
@@ -93,13 +97,35 @@ def _build_messages(dialogue: Dict[str, Any], turn: int,
                     issues: Any, rag_context: str = "") -> list:
     msgs = dialogue.get("messages") or []
     target = msgs[turn]
+    target_role = str(target.get("role") or "")
     lines = []
+
     system_text = _system_text(dialogue)
     if system_text:
         lines.append("系统设定（只读，不要复述）：\n" + system_text[:800])
-    if turn > 0 and msgs[turn - 1].get("role") == "user":
-        lines.append("客户上一句：\n" + str(msgs[turn - 1].get("content") or ""))
-    lines.append("待改写的 assistant 回复：\n" + str(target.get("content") or ""))
+
+    if turn == 0:
+        lines.append("历史信息：无（这是第一轮）")
+    else:
+        lines.append("当前轮之前的完整历史（按消息下标和先后顺序）：")
+        for i in range(turn):
+            msg = msgs[i]
+            if not isinstance(msg, dict):
+                continue
+            role = msg.get("role")
+            if role in ("user", "assistant"):
+                label = "user" if role == "user" else "assistant"
+                lines.append(
+                    f"第 {i} 轮 {label}: "
+                    + str(msg.get("content") or "")
+                )
+
+    lines.append(
+        f"待改写的当前轮（第 {turn} 轮，角色={target_role}）：\n"
+        + str(target.get("content") or "")
+    )
+    lines.append("约束：只能使用上述历史和当前轮；不能参考当前轮之后的任何消息。")
+
     if issues:
         lines.append("需要修复的问题：")
         for issue in list(issues)[:8]:
@@ -107,12 +133,11 @@ def _build_messages(dialogue: Dict[str, Any], turn: int,
                 continue
             lines.append(f"- {issue.get('rule')}: {issue.get('detail')}")
     if rag_context:
-        # 检索增强：只作为参考范例，明确要求不得照抄，避免污染实体
         lines.append(
             "参考：历史上相似问题的修复示例（仅作风格参考，不要照抄内容，"
             "尤其不要引入示例里的实体）：\n" + rag_context[:2000]
         )
-    lines.append("请输出 json：{\"content\": \"改写后的回复\"}")
+    lines.append("请输出 json：{\"content\": \"改写后的内容\"}")
     return [
         {"role": "system", "content": SYSTEM_PROMPT},
         {"role": "user", "content": "\n\n".join(lines)},
@@ -141,8 +166,20 @@ def make_rewrite_segment(client: Any, *, temperature: float = 0.3,
         if isinstance(turn, bool) or not isinstance(turn, int) or not (0 <= turn < len(msgs)):
             return _fail("W0_invalid_turn", f"非法轮次下标: {turn!r}", turn)
         target = msgs[turn] if isinstance(msgs[turn], dict) else {}
-        if target.get("role") != "assistant":
-            return _fail("W0_invalid_turn", f"第 {turn} 轮不是 assistant", turn)
+        target_role = target.get("role")
+        if target_role not in ("user", "assistant"):
+            return _fail("W0_invalid_turn", f"第 {turn} 轮不是 user 或 assistant", turn)
+
+        requested_role = args.get("role")
+        if requested_role is not None:
+            if requested_role not in ("user", "assistant"):
+                return _fail("W0_invalid_role", f"非法目标角色: {requested_role!r}", turn)
+            if requested_role != target_role:
+                return _fail(
+                    "W0_invalid_role",
+                    f"第 {turn} 轮实际角色为 {target_role}，不是 {requested_role}",
+                    turn,
+                )
 
         original = str(target.get("content") or "")
         dialogue_key = getattr(state, "key", "") or ""
@@ -187,6 +224,7 @@ def make_rewrite_segment(client: Any, *, temperature: float = 0.3,
             "status": "rewritten",
             "dialogue": rewritten,
             "rewritten_turn": turn,
+            "rewritten_role": target_role,
             "rag_used": bool(rag_context),
             "violation_count": 0,
             "violations": [],
@@ -196,8 +234,8 @@ def make_rewrite_segment(client: Any, *, temperature: float = 0.3,
     return FunctionTool(
         name=REWRITE_SEGMENT,
         description=(
-            "重写指定 assistant 轮次以修复已定位的问题。"
-            "只改该轮回复，保持角色、结构与其它轮次不变。"
+            "重写指定 user 或 assistant 轮次以修复已定位的问题。"
+            "只改该轮内容；改写时可读取该轮之前的全部 user/assistant 历史，不能修改其它轮次。"
         ),
         schema=SCHEMA,
         fn=_run,

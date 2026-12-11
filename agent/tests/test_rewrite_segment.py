@@ -133,3 +133,53 @@ class TestRewriteSegment:
                    "issues": []})
         assert result["ok"] is True
         assert result["dialogue"]["messages"][_first_assistant(dialogue)]["content"] == FIXED
+
+    def test_rewrites_user_turn_with_full_prior_history(self):
+        dialogue = {
+            "messages": [
+                {"role": "system", "content": "客服系统"},
+                {"role": "user", "content": "我的订单是 1001，想问退款进度"},
+                {"role": "assistant", "content": "我会帮您核对订单 1001 的退款进度。"},
+                {"role": "user", "content": "原来的那个问题还没解决"},
+                {"role": "assistant", "content": "后续不应出现在 prompt 中"},
+            ]
+        }
+        before = copy.deepcopy(dialogue)
+        user_turn = 3
+        client = _StubClient(text=json.dumps(
+            {"content": "请帮我继续核对订单 1001 的退款进度。"},
+            ensure_ascii=False,
+        ))
+
+        result = make_rewrite_segment(client)(
+            None,
+            {"dialogue": dialogue, "turn": user_turn, "role": "user", "issues": []},
+        )
+
+        assert result["ok"] is True
+        assert result["rewritten_role"] == "user"
+        assert result["rewritten_turn"] == user_turn
+        assert result["dialogue"]["messages"][user_turn]["content"] == \
+            "请帮我继续核对订单 1001 的退款进度。"
+        assert result["dialogue"]["messages"][4]["content"] == "后续不应出现在 prompt 中"
+        assert dialogue == before
+
+        prompt = "\n".join(m["content"] for m in client.calls[0]["messages"])
+        assert "第 1 轮 user: 我的订单是 1001，想问退款进度" in prompt
+        assert "第 2 轮 assistant: 我会帮您核对订单 1001 的退款进度。" in prompt
+        assert "第 3 轮，角色=user" in prompt
+        assert "后续不应出现在 prompt 中" not in prompt
+
+    def test_rejects_role_mismatch(self):
+        dialogue = {
+            "messages": [
+                {"role": "user", "content": "第一句"},
+                {"role": "assistant", "content": "第一答"},
+            ]
+        }
+        result = make_rewrite_segment(_StubClient())(
+            None,
+            {"dialogue": dialogue, "turn": 0, "role": "assistant", "issues": []},
+        )
+        assert result["ok"] is False
+        assert result["violations"][0]["rule"] == "W0_invalid_role"

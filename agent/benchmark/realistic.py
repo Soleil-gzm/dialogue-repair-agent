@@ -320,7 +320,7 @@ def generate_dialogues(n: int, seed: int) -> List[dict]:
 
 
 def fixture_stats(dialogues: Sequence[dict]) -> Dict[str, float]:
-    """计算校准指标，供测试与作品集核验使用；口径与私有轨统计一致。"""
+    """计算校准指标，供测试与复现实验使用；口径与私有轨统计一致。"""
     a_all, u_all = [], []
     internal_dup = 0
     for d in dialogues:

@@ -17,8 +17,7 @@ logs/
 logs/agent/**/*.jsonl
 logs/**/*.json
 
-# 作品集 + 无关项目
-portfolio/
+# 无关项目
 **/datalabel/**
 **/Sentence_Transformers/**
 **/ASR_Error_Modeling/**

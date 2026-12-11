@@ -16,7 +16,7 @@
 import json
 import re
 from dataclasses import dataclass, field
-from typing import Any, Dict, Iterator, List, Protocol, Tuple
+from typing import Any, Dict, FrozenSet, Iterator, List, Optional, Protocol, Tuple
 
 from ..canonical import dialogue_key as _dialogue_key
 

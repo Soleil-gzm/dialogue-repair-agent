@@ -2,13 +2,11 @@
 
 [![CI](https://github.com/Soleil-gzm/dialogue-repair-agent/actions/workflows/ci.yml/badge.svg)](https://github.com/Soleil-gzm/dialogue-repair-agent/actions/workflows/ci.yml)
 
-Portfolio: https://soleil-gzm.github.io/portfolio/cases/agent/
-
 **Reproducible agent evaluation for dialogue data repair.**
 
 用 LLM Agent 修复模板拼接式对话的跨轮断裂问题，并用一套**可复现的评测体系**证明它有效。
 
-当前状态：`Sprint 0 ✅ / Sprint 1a ✅ / Sprint 1b 进行中`（M0–M5 完成，作品集已发布）—— 已具备四元组基线指纹、不可变基线锁、可复现对照臂、
+当前状态：已具备四元组基线指纹、不可变基线锁、可复现对照臂、
 五条保真约束 + `check_consistency`、连贯性检查 `check_coherence`（重复空转 / 退化轮次）、
 语义判官（D1 答非所问，可注入、prompt 版本化）、6 类程序化缺陷注入集、
 决策循环（预算 / 死循环保护 / Trace）与两种可消融的决策策略（规则型 / LLM function calling）、
@@ -43,7 +41,7 @@ Sprint 1b 已完成 A2 单次重写臂、L3 统计层（Wilson CI + 精确 McNem
 ```
 
 | 指纹 | 内容 | 防止什么 |
-|---|---|---|
+| --- | --- | --- |
 | 输入 | 内容 sha256 + 记录数 + 抽样 seed | 换了数据还叫"复现" |
 | 配置 | 剥离易变键后的配置哈希 | 改了参数不自知 |
 | 评估器 | 规则/judge/rubric 版本 | 换尺子量新旧结果 |
@@ -59,7 +57,7 @@ Sprint 1b 已完成 A2 单次重写臂、L3 统计层（Wilson CI + 精确 McNem
 每个相邻臂只差一个变量，保证结论可归因：
 
 | 臂 | 处理 | 回答的问题 | 状态 |
-|---|---|---|---|
+| --- | --- | --- | --- |
 | **A0** | 不处理 | 下界；任何方法比它差都是失败 | ✅ |
 | ~~A1~~ | 上游规则增强（加噪） | 已移出主链，仅作鲁棒性噪声源 | ⛔ 2026-11-19 移除 |
 | **A2** | 单次 LLM 重写 | "LLM 重写"本身值不值 | ✅ 已实现 |
@@ -122,7 +120,7 @@ python -m pytest
 再用中立域话术重新生成公开数据；不复制任何原文、业务标签或客户信息。
 
 | 指标 | v1 base | realistic 校准跑（1000 条） | 私有轨目标 |
-|---|---:|---:|---:|
+| --- | ---: | ---: | ---: |
 | 轮次中位 / 均值 | 4 / 4.67 | 11 / 10.85 | 11 / 10.85 |
 | assistant / user 唯一率 | 10.7% / 21.4% | 49.3% / 28.3% | 49.5% / 28.5% |
 | system 长度 | 142 | 363–365 | 348–375 |
@@ -147,7 +145,7 @@ agent/
 │   ├── defects.py        6 类缺陷注入（答非所问/指代断裂/事实冲突/角色混淆/重复空转/缺失承接）
 │   ├── run.py            基线 CLI（A0 与 lock 校验）
 │   ├── agent_eval.py     Agent 臂评测 CLI（A3/A3L/A3R/A4/A4R：召回 / 误报 / 成本）
-│   ├── report.py         作品集报告生成（三件套 + SVG，纯标准库）
+│   ├── report.py         评测报告生成（三件套 + SVG，纯标准库）
 │   ├── baseline/         入库：冻结的基线
 │   └── output/           不入库：运行产物
 ├── runtime/
@@ -191,7 +189,7 @@ agent/
 ## 不变量（已用测试固化，不靠承诺）
 
 | 不变量 | 对应测试 |
-|---|---|
+| --- | --- |
 | 同 seed 生成同数据 | `test_export` / fixtures |
 | A0 产物指纹与冻结值一致 | `test_matches_frozen_fingerprint` |
 | lock 不可静默覆盖 | `test_refuses_overwrite_on_change` |
@@ -242,7 +240,7 @@ python -m agent.benchmark.report --results $dir --out "$dir/report"
 > 成本为 ¥0 是因为 `LLM_PRICE_TABLE=local`；token 仍来自 append-only ledger。
 
 | 臂 | 决策 | 工具 | D1 | D2 | D3 | D4 | D5 | D6 | 误报 | macro | tokens | 调用 |
-|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | A2 | 单次重写 | 无 | 0/20 | 0/20 | 0/20 | 0/20 | 0/20 | 0/20 | 10/12 | 0.0% | 157,507 | 118 |
 | A3 | 规则 | 确定性 | 0/20 | 20/20 | 20/20 | 20/20 | 20/20 | 20/20 | 0/12 | 83.3% | 0 | 0 |
 | A3L | LLM | 确定性 | 0/20 | 20/20 | 20/20 | 20/20 | 20/20 | 20/20 | 0/12 | 83.3% | 233,376 | 284 |
@@ -299,45 +297,6 @@ python -m agent.benchmark.report --results $dir --out "$dir/report"
 
 ---
 
-## 路线
+## 当前开发状态
 
-历史里程碑：`T0 测试地基 ✅ → T1 基线冻结 ✅ → M0 插件骨架 ✅ → M1 单工具 ✅ → M2 决策循环 ✅ → M3 真实调用 ✅ → M4 开源切片 ✅ → M5 作品集 ✅（已发布）`
-
-当前 Sprint（以 [改造路线图](agent/docs/decisions/改造路线图.md) 为准）：
-
-`S0 基线加固 ✅ → S1a 修复闭环 ✅ → S1b 效果层与回放（主体完成）→ S2 服务化 → S3 RAG`
-
-| 阶段 | 内容 | 状态 |
-|---|---|---|
-| S0 | `baseline_lock.json` v2.0、运行清单、CI 指纹复现 | ✅ |
-| S1a | `rewrite_segment`、A3R 多轮修复、`generate/judge` 分侧路由、dev/test 切分 | ✅ |
-| S1b | A2 臂、L3 胜率与统计 | ✅ |
-| S1b | replay cassette、checkpoint 批量续跑 | ✅ |
-| S2 | MCP Server、Docker、OpenTelemetry | ⬜ |
-| S3 | RAG 增强（当前仅 `A5-RAG` 命名占位） | ⬜ |
-
-作品集已发布为独立仓库 `portfolio/`，Agent 案例页为 `cases/agent/index.html`，
-配套产物在 `assets/agent/` 与 `assets/data/facts.json`。
-
-在线地址：https://soleil-gzm.github.io/portfolio/cases/agent/
-
-该目录由主仓库 `.gitignore` 忽略，单独提交与部署。
-
-## 文档
-
-| 文档 | 内容 |
-|---|---|
-| [文档总索引](agent/docs/README.md) | 阅读路径、权威顺序、文档规范与校验清单 |
-| [架构设计](agent/docs/architecture/架构设计.md) | 整体架构、模块划分、核心流程、技术选型、非功能设计 |
-| [模块与接口说明](agent/docs/architecture/模块与接口说明.md) | 工具契约、运行时契约、CLI、数据与产物字段 |
-| [Benchmark 评测设计](agent/docs/architecture/Benchmark评测设计.md) | 基线指纹、指标口径、统计与报告规格 |
-| [决策记录 ADR](agent/docs/decisions/决策记录ADR.md) | 关键取舍与边界 |
-| [改造路线图](agent/docs/decisions/改造路线图.md) | Sprint 排序与状态 |
-| [项目笔记](agent/docs/notes/README.md) | 统计术语、A1 移除记录、效果验证与鲁棒性实验 |
-| [部署与运行指南](agent/docs/guides/部署与运行指南.md) | 安装、数据生成、离线复现、在线评测、排障 |
-
----
-
-## 许可
-
-[Apache-2.0](LICENSE)
+核心修复、基线评测和回放能力已实现；具体模块状态与未完成边界以文档中的实现状态表为准。

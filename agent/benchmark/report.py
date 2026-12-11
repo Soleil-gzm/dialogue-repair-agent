@@ -1,4 +1,4 @@
-"""作品集报告生成（三件套 + 图）
+"""评测报告生成（三件套 + 图）
 
 输入：臂评测产出的 ablation_*.json、可选 trace jsonl
 输出：benchmark_report.{json,md,html} + figures/*.svg
@@ -612,7 +612,7 @@ def render_markdown(report: Dict[str, Any]) -> str:
         "# 在线臂（需要 DEEPSEEK_API_KEY，会消耗 token）",
         "python -m agent.benchmark.agent_eval --arm A4 --live",
         "# 重新生成报告",
-        "python -m agent.benchmark.report --results agent/benchmark/output --out portfolio",
+        "python -m agent.benchmark.report --results agent/benchmark/output --out report",
         "```",
         "",
     ]
@@ -726,7 +726,7 @@ pre{{background:#212529;color:#f8f9fa;padding:14px;border-radius:8px;overflow:au
 <h2>6. 复现</h2>
 <div class="card"><pre>python -m agent.benchmark.agent_eval --arm A3 --out agent/benchmark/output/ablation_A3.json
 python -m agent.benchmark.agent_eval --arm A4 --live
-python -m agent.benchmark.report --results agent/benchmark/output --out portfolio</pre></div>
+python -m agent.benchmark.report --results agent/benchmark/output --out report</pre></div>
 </div></body></html>
 """
 

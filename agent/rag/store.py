@@ -1,8 +1,7 @@
 """VectorStore — numpy 余弦检索的持久化向量库。
 
 设计选择：
-  - 不用 Chroma/Milvus/PGVector，因为 JD 里"向量数据库"的面试目标是
-    证明你理解 embedding → 存储 → 检索这条链路。numpy + jsonl 足够。
+  - 当前使用轻量 numpy + jsonl 持久化，不依赖外部向量数据库。
   - 持久化：vectors.npy (numpy float32) + metadata.jsonl (一行一条元数据)
   - 检索：余弦相似度 top-k，numpy.dot 实现。
 """
